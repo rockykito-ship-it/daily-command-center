@@ -201,6 +201,18 @@ html,body{background:var(--bg);color:var(--text);font-family:-apple-system,Blink
 /* ── TIP BAR ── */
 .tip-bar{margin:10px 12px 0;padding:10px 14px;background:#f0ede0;border-radius:10px;font-size:0.75rem;color:#5a5040;}
 .tip-bar strong{color:#3a3a4a;}
+
+/* ── FILTER BAR ── */
+.filter-bar{display:flex;gap:6px;padding:6px 0 10px;border-bottom:1px solid #f0ece0;margin-bottom:8px;}
+.filter-btn{padding:5px 13px;border-radius:20px;border:1px solid var(--border);background:#f7f5ee;color:var(--muted);font-size:0.78rem;font-weight:600;cursor:pointer;font-family:inherit;white-space:nowrap;}
+.filter-btn.active{background:var(--purple);color:white;border-color:var(--purple);}
+.cat-chip{display:inline-block;font-size:0.68rem;font-weight:700;padding:2px 7px;border-radius:12px;cursor:pointer;font-family:inherit;white-space:nowrap;flex-shrink:0;border:none;line-height:1.5;}
+.cat-work{background:#ddeeff;color:#1a5a8a;border:1px solid #a8d0f0!important;}
+.cat-home{background:#ddf5dd;color:#1a6a3a;border:1px solid #a0d8a0!important;}
+.cat-none{background:#f0ece0;color:#8a8070;border:1px solid #d8d4c8!important;}
+.qa-cat-btn{padding:5px 13px;border-radius:20px;font-size:0.78rem;font-weight:600;cursor:pointer;font-family:inherit;border:1px solid var(--border);background:#f7f5ee;color:var(--muted);white-space:nowrap;}
+.qa-cat-btn.active.cat-work{background:#ddeeff;color:#1a5a8a;border-color:#a8d0f0;}
+.qa-cat-btn.active.cat-home{background:#ddf5dd;color:#1a6a3a;border-color:#a0d8a0;}
 </style>
 </head>
 <body>
@@ -281,6 +293,11 @@ html,body{background:var(--bg);color:var(--text);font-family:-apple-system,Blink
 <div class="qa-row">
 <input class="qa-date" id="qa-date" type="date">
 <span class="qa-hint" style="align-self:center;">Optional date → saves to Google Calendar</span>
+</div>
+<div class="qa-row">
+<button class="qa-cat-btn" id="qa-cat-work" onclick="setQaCategory('work')">🏢 Work</button>
+<button class="qa-cat-btn" id="qa-cat-home" onclick="setQaCategory('home')">🏠 Home</button>
+<span class="qa-hint" style="align-self:center;">Optional category</span>
 </div>
 </div>
 <div id="master-items"><div class="hint">Add a task above or tap ↻ Sync Cal to import from calendar.</div></div>
@@ -397,6 +414,9 @@ const SCOPES = [
 // ══════════════════════════════════════════════════
 let accessToken = null, tokenExpiry = 0, tokenClient = null;
 let googleReady = false, claudeReady = false;
+let activeFilter = 'all';
+try{activeFilter=localStorage.getItem('dcc_filter')||'all';}catch(e){}
+let qaCategory = null;
 const S = { todayEvents:[], weekEvents:[], starredThreads:[], emailThreads:[], driveFiles:[] };
 let briefingText = '';
 
@@ -594,6 +614,44 @@ el.innerHTML=`<div style="text-align:right;margin-bottom:8px;"><button class="se
 </div>`).join('');
 }
 
+// ══════════════════════════════════════════════════
+// WORK / HOME FILTER
+// ══════════════════════════════════════════════════
+function setFilter(f){
+activeFilter=f;
+try{localStorage.setItem('dcc_filter',f);}catch(e){}
+renderDailyList();
+renderMasterList();
+}
+
+function cycleCategory(id){
+const tasks=getTasks();
+const task=tasks.find(t=>t.id===id);
+if(!task)return;
+if(!task.category)task.category='work';
+else if(task.category==='work')task.category='home';
+else task.category=null;
+saveTasks(tasks);
+renderMasterList();
+renderDailyList();
+}
+
+function setQaCategory(cat){
+qaCategory=(cat&&qaCategory===cat)?null:cat;
+['work','home'].forEach(c=>{
+const btn=document.getElementById(`qa-cat-${c}`);
+if(btn)btn.className=`qa-cat-btn${qaCategory===c?' active cat-'+c:''}`;
+});
+}
+
+function filterBar(){
+return`<div class="filter-bar">
+<button class="filter-btn${activeFilter==='all'?' active':''}" onclick="setFilter('all')">All</button>
+<button class="filter-btn${activeFilter==='work'?' active':''}" onclick="setFilter('work')">🏢 Work</button>
+<button class="filter-btn${activeFilter==='home'?' active':''}" onclick="setFilter('home')">🏠 Home</button>
+</div>`;
+}
+
 async function deleteCalEvent(eventId){
 try{
 await fetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(MAIN_CAL)}/events/${eventId}`,{
@@ -606,14 +664,20 @@ method:'DELETE',headers:{Authorization:`Bearer ${accessToken}`}
 // RENDER DAILY LIST
 // ══════════════════════════════════════════════════
 function renderDailyList(){
-const tasks=getTasks().filter(t=>t.priority==='a');
-setBadge('daily',tasks.length);
+const allA=getTasks().filter(t=>t.priority==='a');
+let tasks=allA;
+if(activeFilter==='work')tasks=allA.filter(t=>t.category==='work');
+else if(activeFilter==='home')tasks=allA.filter(t=>t.category==='home');
+setBadge('daily',allA.length);
 const el=document.getElementById('body-daily');
-if(!tasks.length){el.innerHTML='<div class="empty">No tasks for today — assign A in Master List.</div>';return;}
-el.innerHTML=tasks.map(task=>`
+const catChip=t=>t.category==='work'?`<button class="cat-chip cat-work" onclick="cycleCategory(${t.id})" title="Tap to change">Work</button>`:t.category==='home'?`<button class="cat-chip cat-home" onclick="cycleCategory(${t.id})" title="Tap to change">Home</button>`:'';
+const emptyMsg=activeFilter!=='all'?`<div class="empty">No ${activeFilter} tasks in Daily List.</div>`:'<div class="empty">No tasks for today — assign A in Master List.</div>';
+if(!tasks.length){el.innerHTML=filterBar()+emptyMsg;return;}
+el.innerHTML=filterBar()+tasks.map(task=>`
 <div class="daily-item" id="dl-${task.id}">
 <button class="sbt-done" onclick="startComplete(event,${task.id})" title="Mark complete">✓</button>
 <span class="daily-title">${esc(task.title)}</span>
+${catChip(task)}
 ${task.dateStr?`<span class="daily-due">${fmtDateShort(task.dateStr)}</span>`:''}
 <button class="task-return" onclick="returnToMaster(${task.id})">↩ Master</button>
 </div>`).join('');
@@ -624,11 +688,21 @@ ${task.dateStr?`<span class="daily-due">${fmtDateShort(task.dateStr)}</span>`:''
 // ══════════════════════════════════════════════════
 function renderMasterList(){
 // Master list shows everything that is NOT in the daily list (priority !== 'a')
-const tasks=getTasks().filter(t=>t.priority!=='a');
-setBadge('master',tasks.length);
+const allMaster=getTasks().filter(t=>t.priority!=='a');
+let tasks=allMaster;
+if(activeFilter==='work')tasks=allMaster.filter(t=>t.category==='work');
+else if(activeFilter==='home')tasks=allMaster.filter(t=>t.category==='home');
+setBadge('master',allMaster.length);
 const el=document.getElementById('master-items');
-if(!tasks.length){el.innerHTML='<div class="empty">Master list is clear. Add tasks above.</div>';return;}
-el.innerHTML=tasks.map(task=>{
+const catBtnHtml=task=>{
+const c=task.category;
+const cls=c==='work'?'cat-work':c==='home'?'cat-home':'cat-none';
+const lbl=c==='work'?'Work':c==='home'?'Home':'Tag';
+return`<button class="cat-chip ${cls}" onclick="cycleCategory(${task.id})" title="Tap to set Work/Home">${lbl}</button>`;
+};
+const emptyMsg=activeFilter!=='all'?`<div class="empty">No ${activeFilter} tasks in Master List.</div>`:'<div class="empty">Master list is clear. Add tasks above.</div>';
+if(!tasks.length){el.innerHTML=filterBar()+emptyMsg;return;}
+el.innerHTML=filterBar()+tasks.map(task=>{
 const p=task.priority;
 let chip='';
 if(p==='b')chip='<span class="list-chip chip-b">B</span>';
@@ -638,6 +712,7 @@ return`<div class="master-item" id="ml-${task.id}">
 <button class="sbt-x" onclick="deleteTask(${task.id})" title="Delete">✕</button>
 ${chip}
 <span class="master-title">${esc(task.title)}</span>
+${catBtnHtml(task)}
 ${task.dateStr?`<span class="master-due">${fmtDateShort(task.dateStr)}</span>`:''}
 <div class="sort-btns">
 <button class="sbt a${p==='a'?' active':''}" onclick="assignPriority(${task.id},'a')" title="Must do today — moves to Daily">A</button>
@@ -672,8 +747,10 @@ else{const e=await resp.json().catch(()=>({}));toast(`⚠ Calendar: ${e.error?.m
 }
 
 const tasks=getTasks();
-tasks.unshift({id:Date.now(),title:text,priority:null,dateStr:dateVal||'',calEventId,addedAt:Date.now()});
+tasks.unshift({id:Date.now(),title:text,priority:null,category:qaCategory,dateStr:dateVal||'',calEventId,addedAt:Date.now()});
 saveTasks(tasks);
+qaCategory=null;
+['work','home'].forEach(c=>{const b=document.getElementById(`qa-cat-${c}`);if(b)b.className='qa-cat-btn';});
 renderMasterList();
 openSec('master');
 document.getElementById('qa-text').value='';
