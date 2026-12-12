@@ -295,8 +295,8 @@ html,body{background:var(--bg);color:var(--text);font-family:-apple-system,Blink
 <span class="qa-hint" style="align-self:center;">Optional date → saves to Google Calendar</span>
 </div>
 <div class="qa-row">
-<button class="qa-cat-btn" id="qa-cat-work" onclick="setQaCategory('work')">🏢 Work</button>
 <button class="qa-cat-btn" id="qa-cat-home" onclick="setQaCategory('home')">🏠 Home</button>
+<button class="qa-cat-btn" id="qa-cat-work" onclick="setQaCategory('work')">🏢 Work</button>
 <span class="qa-hint" style="align-self:center;">Optional category</span>
 </div>
 </div>
@@ -647,8 +647,8 @@ if(btn)btn.className=`qa-cat-btn${qaCategory===c?' active cat-'+c:''}`;
 function filterBar(){
 return`<div class="filter-bar">
 <button class="filter-btn${activeFilter==='all'?' active':''}" onclick="setFilter('all')">All</button>
-<button class="filter-btn${activeFilter==='work'?' active':''}" onclick="setFilter('work')">🏢 Work</button>
 <button class="filter-btn${activeFilter==='home'?' active':''}" onclick="setFilter('home')">🏠 Home</button>
+<button class="filter-btn${activeFilter==='work'?' active':''}" onclick="setFilter('work')">🏢 Work</button>
 </div>`;
 }
 
